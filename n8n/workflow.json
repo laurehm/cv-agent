@@ -1,0 +1,190 @@
+{
+  "name": "Traitement des CV reçus",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "cv",
+        "options": {
+          "binaryPropertyName": "data"
+        }
+      },
+      "id": "n1",
+      "name": "Réception du CV",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        200
+      ],
+      "webhookId": "cv-recus"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://api:8000/extract",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "data"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "n2",
+      "name": "Extraire (API)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        200
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.a_verifier }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "n3",
+      "name": "À vérifier ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        520,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://api:8000/candidats",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Extraire (API)').item.json) }}",
+        "options": {}
+      },
+      "id": "n4",
+      "name": "Enregistrer dans la base de candidats",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        780,
+        200
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://hooks.slack.com/services/REMPLACER_PAR_VOTRE_WEBHOOK",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: 'CV à vérifier : ' + $json.alertes.join(' | ') }) }}",
+        "options": {}
+      },
+      "id": "n5",
+      "name": "Alerte : CV à vérifier",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        780,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://hooks.slack.com/services/REMPLACER_PAR_VOTRE_WEBHOOK",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: 'Échec de l\\'extraction après 3 essais : ' + ($json.error ? $json.error.message : 'erreur inconnue') }) }}",
+        "options": {}
+      },
+      "id": "n6",
+      "name": "Alerte : échec de l'extraction",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        320
+      ],
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Réception du CV": {
+      "main": [
+        [
+          {
+            "node": "Extraire (API)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraire (API)": {
+      "main": [
+        [
+          {
+            "node": "À vérifier ?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alerte : échec de l'extraction",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "À vérifier ?": {
+      "main": [
+        [
+          {
+            "node": "Alerte : CV à vérifier",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Enregistrer dans la base de candidats",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Enregistrer dans la base de candidats",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
